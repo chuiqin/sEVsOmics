@@ -1,0 +1,36 @@
+Package: sEVsOmics
+Type: Package
+Title: Multi-omics Data Visualization Tool for MSCs-sEVs
+Version: 1.0.0
+Authors@R: c(
+    person("Chuiqin", "Fan", role = c("cre", "aut"),
+           email = "19cqfan@alumni.stu.edu.cn"))
+Description: A Shiny application for interactive visualization and
+    differential analysis of multi-omics data (proteomics, metabolomics,
+    miRNA) from MSCs-derived small extracellular vesicles. Supports
+    heatmap, bar chart, and tabular views with customizable thresholds.
+License: MIT + file LICENSE
+URL: https://github.com/chuiqin/sEVsOmics
+BugReports: https://github.com/chuiqin/sEVsOmics
+Encoding: UTF-8
+LazyData: true
+Depends:
+    R (>= 4.5.0)
+Imports:
+    shiny,
+    bslib,
+    shinycssloaders,
+    DT,
+    plotly,
+    ggplot2,
+    tidyverse,
+    SummarizedExperiment,
+    DEP2,
+    ComplexHeatmap,
+    circlize,
+    ropls,
+    ashr
+Suggests:
+    BiocManager,
+    remotes
+RoxygenNote: 7.3.3
