@@ -18,6 +18,7 @@ library(DEP2)
 library(ComplexHeatmap)
 library(circlize)
 library(ropls)
+library(ashr)
 
 # ============================================================================
 # 0.1 Set static resource path for accessing images in data folder
@@ -98,7 +99,7 @@ run_protein_diff <- function(se_obj, group1, group2, p_thresh, adj_p_thresh, lfc
   marker <- test_diff(data_condition,
     type = "control",
     control = "group2",
-    fdr.type = "Strimmer's qvalue(p)"
+    fdr.type = "BH"
   )
 
   # Extract full results (rownames = feature names)
@@ -127,7 +128,8 @@ run_protein_diff <- function(se_obj, group1, group2, p_thresh, adj_p_thresh, lfc
           .data[[lfc_col]] < 0 ~ "Down",
         TRUE ~ "Not significant"
       )
-    )
+    ) %>%
+    select(-any_of(c("nNonZero", "num_NAs")))
 
   expr_mat <- assay(data_condition)
   sample_info <- colData(data_condition) %>% as.data.frame()
@@ -167,8 +169,7 @@ run_metab_diff <- function(se_obj, group1, group2, p_thresh, adj_p_thresh,
       colData(data_condition)$condition,
       predI = NA, orthoI = 0,
       crossvalI = min(5, ncol(final_norm_data)),
-      permI = min(200, ncol(final_norm_data)),
-      plotL = FALSE, printL = FALSE, info.txtC = "none"
+      permI = min(200, ncol(final_norm_data))
     )
     vv <- getVipVn(plsda_result)
     if (is.null(vv) || length(vv) == 0) {
@@ -255,7 +256,7 @@ run_metab_diff <- function(se_obj, group1, group2, p_thresh, adj_p_thresh,
   )
 }
 
-# miRNADifferential Analysis
+# miRNA Differential Analysis
 run_mirna_diff <- function(se_obj, group1, group2, p_thresh, adj_p_thresh,
                            lfc_thresh, anno_data) {
   req(se_obj, group1, group2)
@@ -310,12 +311,14 @@ run_mirna_diff <- function(se_obj, group1, group2, p_thresh, adj_p_thresh,
 
   res <- res %>% arrange(avg_log2FC)
 
-  expr_mat <- assay(data_condition)
+  expr_mat <- assay(marker@rlg)
+  ntf_mat  <- assay(marker@ntf)
   sample_info <- colData(data_condition) %>% as.data.frame()
 
   list(
     results = res,
     expr_mat = expr_mat,
+    ntf_mat = ntf_mat,
     sample_info = sample_info,
     data_condition = data_condition
   )
@@ -987,12 +990,13 @@ server <- function(input, output, session) {
       geom_bar(stat = "identity", position = position_dodge()) +
       facet_wrap(~Feature, scales = "free_y") +
       scale_fill_manual(values = group_colors) +
-      labs(x = "Sample", y = "log2(Expression)", fill = "Group",
+      labs(x = "", y = "log2(Expression)", fill = "Group",
            title = "Bar Chart of Differential Expression") +
       theme_bw(base_size = 13) +
       theme(
         axis.text.x = element_text(angle = 45, hjust = 1),
-        legend.position = "bottom"
+        legend.position = "bottom",
+        plot.title = element_text(hjust = 0.5)
       )
 
     ggplotly(p, tooltip = "text") %>%
@@ -1036,6 +1040,33 @@ server <- function(input, output, session) {
             cluster_rows = input$protein_heatmap_cluster_rows,
             cluster_columns = input$protein_heatmap_cluster_cols)
           draw(ht)
+        }
+      } else if (input$protein_analysis_type == "bar") {
+        selected_features <- input$protein_bar_feature
+        if (is.null(selected_features) || length(selected_features) == 0) {
+          top_n <- input$protein_bar_top
+          sig_up <- res %>% dplyr::filter(.data$significant == "Up") %>% pull("Feature")
+          selected_features <- head(sig_up, top_n)
+        }
+        selected_features <- intersect(selected_features, rownames(expr))
+        if (length(selected_features) > 0) {
+          plot_data <- do.call(rbind, lapply(selected_features, function(f) {
+            data.frame(
+              Feature = f, Sample = colnames(expr),
+              Expression = as.numeric(expr[f, ]),
+              Group = sample_info$condition, stringsAsFactors = FALSE
+            )
+          }))
+          p <- ggplot(plot_data, aes(x = .data$Sample, y = .data$Expression, fill = .data$Group)) +
+            geom_bar(stat = "identity", position = position_dodge()) +
+            facet_wrap(~Feature, scales = "free_y") +
+            scale_fill_manual(values = group_colors) +
+            labs(x = "", y = "log2(Expression)", fill = "Group",
+                 title = "Bar Chart of Differential Expression") +
+            theme_bw(base_size = 13) +
+            theme(axis.text.x = element_text(angle = 45, hjust = 1),
+                  legend.position = "bottom", plot.title = element_text(hjust = 0.5))
+          print(p)
         }
       }
       dev.off()
@@ -1211,12 +1242,13 @@ server <- function(input, output, session) {
       geom_bar(stat = "identity", position = position_dodge()) +
       facet_wrap(~Feature, scales = "free_y") +
       scale_fill_manual(values = group_colors) +
-      labs(x = "Sample", y = "log2(Expression)", fill = "Group",
+      labs(x = "", y = "log2(Expression)", fill = "Group",
            title = "Bar Chart of Differential Metabolites") +
       theme_bw(base_size = 13) +
       theme(
         axis.text.x = element_text(angle = 45, hjust = 1),
-        legend.position = "bottom"
+        legend.position = "bottom",
+        plot.title = element_text(hjust = 0.5)
       )
 
     ggplotly(p, tooltip = "text") %>%
@@ -1258,6 +1290,33 @@ server <- function(input, output, session) {
             cluster_rows = input$metab_heatmap_cluster_rows,
             cluster_columns = input$metab_heatmap_cluster_cols)
           draw(ht)
+        }
+      } else if (input$metab_analysis_type == "bar") {
+        selected_features <- input$metab_bar_feature
+        if (is.null(selected_features) || length(selected_features) == 0) {
+          top_n <- input$metab_bar_top
+          sig_up <- res %>% dplyr::filter(.data$significant == "Up") %>% pull("Feature")
+          selected_features <- head(sig_up, top_n)
+        }
+        selected_features <- intersect(selected_features, rownames(expr))
+        if (length(selected_features) > 0) {
+          plot_data <- do.call(rbind, lapply(selected_features, function(f) {
+            data.frame(
+              Feature = f, Sample = colnames(expr),
+              Expression = as.numeric(expr[f, ]),
+              Group = sample_info$condition, stringsAsFactors = FALSE
+            )
+          }))
+          p <- ggplot(plot_data, aes(x = .data$Sample, y = .data$Expression, fill = .data$Group)) +
+            geom_bar(stat = "identity", position = position_dodge()) +
+            facet_wrap(~Feature, scales = "free_y") +
+            scale_fill_manual(values = group_colors) +
+            labs(x = "", y = "log2(Expression)", fill = "Group",
+                 title = "Bar Chart of Differential Metabolites") +
+            theme_bw(base_size = 13) +
+            theme(axis.text.x = element_text(angle = 45, hjust = 1),
+                  legend.position = "bottom", plot.title = element_text(hjust = 0.5))
+          print(p)
         }
       }
       dev.off()
@@ -1394,7 +1453,7 @@ server <- function(input, output, session) {
   output$mirna_bar <- renderPlotly({
     req(mirna_diff())
     res <- mirna_diff()$results
-    expr <- mirna_diff()$expr_mat
+    expr <- mirna_diff()$ntf_mat
     sample_info <- mirna_diff()$sample_info
 
     selected_features <- input$mirna_bar_feature
@@ -1429,12 +1488,13 @@ server <- function(input, output, session) {
       geom_bar(stat = "identity", position = position_dodge()) +
       facet_wrap(~Feature, scales = "free_y") +
       scale_fill_manual(values = group_colors) +
-      labs(x = "Sample", y = "log2(Expression)", fill = "Group",
+      labs(x = "", y = "log2(Expression)", fill = "Group",
            title = "Bar Chart of Differential miRNAs") +
       theme_bw(base_size = 13) +
       theme(
         axis.text.x = element_text(angle = 45, hjust = 1),
-        legend.position = "bottom"
+        legend.position = "bottom",
+        plot.title = element_text(hjust = 0.5)
       )
 
     ggplotly(p, tooltip = "text") %>%
@@ -1455,6 +1515,7 @@ server <- function(input, output, session) {
       png(file, width = 1200, height = 900, res = 150)
       res <- mirna_diff()$results
       expr <- mirna_diff()$expr_mat
+      ntf  <- mirna_diff()$ntf_mat
       sample_info <- mirna_diff()$sample_info
 
       if (input$mirna_analysis_type == "heatmap") {
@@ -1476,6 +1537,33 @@ server <- function(input, output, session) {
             cluster_rows = input$mirna_heatmap_cluster_rows,
             cluster_columns = input$mirna_heatmap_cluster_cols)
           draw(ht)
+        }
+      } else if (input$mirna_analysis_type == "bar") {
+        selected_features <- input$mirna_bar_feature
+        if (is.null(selected_features) || length(selected_features) == 0) {
+          top_n <- input$mirna_bar_top
+          sig_up <- res %>% dplyr::filter(.data$significant == "Up") %>% pull("gene")
+          selected_features <- head(sig_up, top_n)
+        }
+        selected_features <- intersect(selected_features, rownames(ntf))
+        if (length(selected_features) > 0) {
+          plot_data <- do.call(rbind, lapply(selected_features, function(f) {
+            data.frame(
+              Feature = f, Sample = colnames(ntf),
+              Expression = as.numeric(ntf[f, ]),
+              Group = sample_info$condition, stringsAsFactors = FALSE
+            )
+          }))
+          p <- ggplot(plot_data, aes(x = .data$Sample, y = .data$Expression, fill = .data$Group)) +
+            geom_bar(stat = "identity", position = position_dodge()) +
+            facet_wrap(~Feature, scales = "free_y") +
+            scale_fill_manual(values = group_colors) +
+            labs(x = "", y = "log2(Expression)", fill = "Group",
+                 title = "Bar Chart of Differential miRNAs") +
+            theme_bw(base_size = 13) +
+            theme(axis.text.x = element_text(angle = 45, hjust = 1),
+                  legend.position = "bottom", plot.title = element_text(hjust = 0.5))
+          print(p)
         }
       }
       dev.off()

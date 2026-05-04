@@ -1,7 +1,7 @@
 Package: sEVsOmics
 Type: Package
 Title: Multi-omics Data Visualization Tool for MSCs-sEVs
-Version: 1.0.0
+Version: 1.0.1
 Authors@R: c(
     person("Chuiqin", "Fan", role = c("cre", "aut"),
            email = "19cqfan@alumni.stu.edu.cn"))
