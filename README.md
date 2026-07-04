@@ -29,7 +29,7 @@ BiocManager::install(c("SummarizedExperiment", "ComplexHeatmap", "ropls"))
 # Install DEP2 from Github
 if (!require("remotes", quietly = TRUE))
     install.packages("remotes")
-remotes::::install_github("mildpiggy/DEP2")
+remotes::install_github("mildpiggy/DEP2")
 
 # Install sEVsOmics from GitHub (replace with your repo)
 remotes::install_github("chuiqin/sEVsOmics")
