@@ -28,12 +28,23 @@ addResourcePath("data", "data")
 # ============================================================================
 # 1. Data loading (with error handling)
 # ============================================================================
+read_rds_with_sev_names <- function(path) {
+  object <- readRDS(path)
+  object_colnames <- colnames(object)
+
+  if (!is.null(object_colnames)) {
+    colnames(object) <- gsub("exo", "sEV", object_colnames, fixed = TRUE)
+  }
+
+  object
+}
+
 load_data <- function() {
   data_list <- list()
 
   # Proteomics data
   if (file.exists("./data/02.imp_pg.protein.modified.rds")) {
-    data_list$protein <- readRDS("./data/02.imp_pg.protein.modified.rds")
+    data_list$protein <- read_rds_with_sev_names("./data/02.imp_pg.protein.modified.rds")
     colData(data_list$protein)$condition <- colData(data_list$protein)$Condition
   } else {
     data_list$protein <- NULL
@@ -41,28 +52,28 @@ load_data <- function() {
 
   # Metabolomics data
   if (file.exists("./data/03.imp_pg.metabolism.modified.rds")) {
-    data_list$metabolism <- readRDS("./data/03.imp_pg.metabolism.modified.rds")
+    data_list$metabolism <- read_rds_with_sev_names("./data/03.imp_pg.metabolism.modified.rds")
     colData(data_list$metabolism)$condition <- colData(data_list$metabolism)$Condition
   } else {
     data_list$metabolism <- NULL
   }
 
   if (file.exists("./data/03.data.merge.metabolism.modified.rds")) {
-    data_list$metabolism_anno <- readRDS("./data/03.data.merge.metabolism.modified.rds")
+    data_list$metabolism_anno <- read_rds_with_sev_names("./data/03.data.merge.metabolism.modified.rds")
   } else {
     data_list$metabolism_anno <- NULL
   }
 
   # miRNA data
   if (file.exists("./data/04.imp_pg.miRNA.modified.rds")) {
-    data_list$mirna <- readRDS("./data/04.imp_pg.miRNA.modified.rds")
+    data_list$mirna <- read_rds_with_sev_names("./data/04.imp_pg.miRNA.modified.rds")
     colData(data_list$mirna)$condition <- colData(data_list$mirna)$Condition
   } else {
     data_list$mirna <- NULL
   }
 
   if (file.exists("./data/04.miRNA.anno.modified.rds")) {
-    data_list$mirna_anno <- readRDS("./data/04.miRNA.anno.modified.rds")
+    data_list$mirna_anno <- read_rds_with_sev_names("./data/04.miRNA.anno.modified.rds")
   } else {
     data_list$mirna_anno <- NULL
   }
